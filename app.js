@@ -12,7 +12,7 @@ const MAX_WORDS = 1500, MAX_LEN = 60;
 
 /* ---------- decks ---------- */
 const GROUPS = (window.NOGGIN_DECKS || []).map(g => ({
-  group: g.group,
+  group: g.group, icon: g.icon || '📦',
   decks: g.decks.map(d => ({ ...d, words: (Array.isArray(d.words) ? d.words : String(d.words).split('|')).map(w => w.trim()).filter(Boolean) }))
 }));
 const DECK = {};
@@ -31,6 +31,7 @@ try {
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch (e) {} };
 
 const listById = id => S.lists.find(l => l.id === id);
+const firstChar = t => { t = String(t || '').trim(); if (!t) return ''; try { return [...new Intl.Segmenter().segment(t)][0].segment; } catch (e) { return [...t][0]; } };
 function source(id) {
   if (id.startsWith('L:')) { const l = listById(id.slice(2)); return l && { id, name: l.name, words: l.words }; }
   const d = DECK[id]; return d && { id, name: d.name, words: d.words };
@@ -83,7 +84,7 @@ async function unpack(code) {
   } else if (code[0] !== 'p') throw new Error('bad');
   const o = JSON.parse(new TextDecoder().decode(bytes));
   if (!o || !Array.isArray(o.w)) throw new Error('bad');
-  return { name: String(o.n || 'Shared list').slice(0, 60), folder: String(o.f || '').slice(0, 40), words: cleanWords(o.w) };
+  return { name: String(o.n || 'Shared list').slice(0, 60), folder: String(o.f || '').slice(0, 40), icon: firstChar(o.i), words: cleanWords(o.w) };
 }
 const baseUrl = () => location.href.split('#')[0];
 
@@ -119,10 +120,10 @@ const HEAD_SVG = `<svg viewBox="0 0 230 200" aria-hidden="true"><ellipse cx="120
 const V = {
   home() {
     const mineSel = S.sel.filter(id => id.startsWith('L:')).length;
-    const tiles = [`<button class="tile mine" data-act="lists">${mineSel ? `<i class="badge">${mineSel}</i>` : ''}<b>Your lists</b><span>${S.lists.length ? plural(S.lists.length, 'list') : 'Make your own'}</span></button>`]
+    const tiles = [`<button class="tile mine" data-act="lists">${mineSel ? `<i class="badge">${mineSel}</i>` : ''}<em class="ic">✏️</em><b>Your lists</b><span>${S.lists.length ? plural(S.lists.length, 'list') : 'Make your own'}</span></button>`]
       .concat(GROUPS.map((g, i) => {
         const picked = g.decks.filter(d => S.sel.includes(d.id)).length;
-        return `<button class="tile" data-act="group" data-i="${i}">${picked ? `<i class="badge">${picked}</i>` : ''}<b>${esc(g.group)}</b><span>${plural(g.decks.length, 'deck')}</span></button>`;
+        return `<button class="tile" data-act="group" data-i="${i}">${picked ? `<i class="badge">${picked}</i>` : ''}<em class="ic">${esc(g.icon)}</em><b>${esc(g.group)}</b><span>${plural(g.decks.length, 'deck')}</span></button>`;
       })).join('');
     return `<header class="hero"><div class="top"><button class="icon" data-act="teams">Teams</button><button class="icon" data-act="settings">Settings</button></div><h1>Heads Up</h1><p>Phone on your forehead. Friends shout clues.</p>${HEAD_SVG}</header>
       <main class="wrap"><h2>Pick decks</h2><p class="hint">Tick as many as you like. They mix together.</p><div class="tiles">${tiles}</div>
@@ -134,7 +135,7 @@ const V = {
     return bar(g.group, `<button class="icon" data-act="all" data-i="${param}">${all ? 'None' : 'All'}</button>`) +
       `<main class="wrap"><div class="decks">${g.decks.map(d => {
         const used = (S.used[d.id] || []).length;
-        return `<button class="deck" data-act="toggle" data-id="${esc(d.id)}" aria-pressed="${S.sel.includes(d.id)}"><span class="box"></span><span><b>${esc(d.name)}</b><small>${esc(d.note || '')} · ${plural(d.words.length, 'word')}${used ? ` · ${used} played` : ''}</small></span></button>`;
+        return `<div class="deckrow"><button class="deck" data-act="toggle" data-id="${esc(d.id)}" aria-pressed="${S.sel.includes(d.id)}"><span class="box"></span><em class="ic">${esc(d.icon || '🃏')}</em><span><b>${esc(d.name)}</b><small>${esc(d.note || '')} · ${plural(d.words.length, 'word')}${used ? ` · ${used} played` : ''}</small></span></button><button class="mini" data-act="words" data-id="${esc(d.id)}">Words</button></div>`;
       }).join('')}</div>
       <div class="btns"><button class="btn" data-act="resetgroup" data-i="${param}">Reset played words</button></div></main>${dock()}`;
   },
@@ -144,7 +145,7 @@ const V = {
     const keys = Object.keys(folders).sort((a, b) => a === '' ? -1 : b === '' ? 1 : a.localeCompare(b));
     const body = S.lists.length ? keys.map(f => `${keys.length > 1 || f ? `<div class="folder">${esc(f || 'No folder')}</div>` : ''}<div class="decks">${folders[f].map(l => {
       const id = 'L:' + l.id;
-      return `<div class="deckrow"><button class="deck" data-act="toggle" data-id="${esc(id)}" aria-pressed="${S.sel.includes(id)}"><span class="box"></span><span><b>${esc(l.name)}</b><small>${plural(l.words.length, 'word')}</small></span></button><button class="mini" data-act="edit" data-id="${esc(l.id)}">Edit</button><button class="mini" data-act="share" data-id="${esc(l.id)}">Share</button></div>`;
+      return `<div class="deckrow"><button class="deck" data-act="toggle" data-id="${esc(id)}" aria-pressed="${S.sel.includes(id)}"><span class="box"></span><em class="ic">${esc(l.icon || '📝')}</em><span><b>${esc(l.name)}</b><small>${plural(l.words.length, 'word')}</small></span></button><button class="mini" data-act="edit" data-id="${esc(l.id)}">Edit</button><button class="mini" data-act="share" data-id="${esc(l.id)}">Share</button></div>`;
     }).join('')}</div>`).join('') : `<div class="empty">No lists yet. Make one with your own words: in-jokes, people you know, anything.</div>`;
     return bar('Your lists') + `<main class="wrap"><div class="btns" style="margin:0 0 16px"><button class="btn main" data-act="edit">+ New list</button></div>${body}
       <p class="hint" style="margin-top:18px">To add a list a friend shared, just open their link.</p></main>${dock()}`;
@@ -154,6 +155,7 @@ const V = {
     const folders = [...new Set(S.lists.map(x => x.folder).filter(Boolean))];
     return bar(l ? 'Edit list' : 'New list') + `<main class="wrap">
       <label class="f" for="f-name">Name</label><input type="text" id="f-name" maxlength="60" value="${esc(l ? l.name : '')}" placeholder="e.g. Family in-jokes">
+      <label class="f" for="f-icon">Icon (optional)</label><div class="iconpick">${['📝','😂','🎉','👨‍👩‍👧','🎄','🐶','🍔','🎬','⚽','🎤','💼','🏖️','🧙','🦄','🔥','❤️'].map(e => `<button type="button" class="pill" data-act="pickicon" data-e="${e}" aria-pressed="${(l ? l.icon || '📝' : '📝') === e}">${e}</button>`).join('')}<input type="text" id="f-icon" maxlength="8" value="${esc(l ? l.icon || '📝' : '📝')}" aria-label="Or type any emoji" style="width:72px;text-align:center"></div>
       <label class="f" for="f-folder">Folder (optional)</label><input type="text" id="f-folder" maxlength="40" list="folders" value="${esc(l ? l.folder || '' : '')}" placeholder="e.g. Christmas 2026">
       <datalist id="folders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
       <label class="f" for="f-words">Words</label><textarea id="f-words" placeholder="One per line, or separated by commas. You can paste a whole list.">${esc(l ? l.words.join('\n') : '')}</textarea>
@@ -162,14 +164,14 @@ const V = {
   },
   share() {
     const l = listById(param); if (!l) return V.lists();
-    return bar('Share list') + `<main class="wrap"><h2>${esc(l.name)}</h2><p class="hint">${plural(l.words.length, 'word')}. Anyone who opens this link gets a copy of the list on their phone.</p>
+    return bar('Share list') + `<main class="wrap"><h2>${esc(l.icon || '📝')} ${esc(l.name)}</h2><p class="hint">${plural(l.words.length, 'word')}. Anyone who opens this link gets a copy of the list on their phone.</p>
       <textarea id="s-link" readonly style="min-height:110px;font-size:14px">Making link…</textarea>
       <div class="btns">${navigator.share ? '<button class="btn main" data-act="sharenative">Share…</button>' : ''}<button class="btn ${navigator.share ? '' : 'main'}" data-act="copylink">Copy link</button><button class="btn" data-act="copywords">Copy words as text</button></div>
       <p class="hint" style="margin-top:14px">Very long lists make very long links. If a link won't send, use "Copy words as text" and your friend can paste them into a new list.</p></main>`;
   },
   import() {
     if (!pending) return V.home();
-    return bar('Shared list') + `<main class="wrap"><h2>${esc(pending.name)}</h2><p class="hint">${plural(pending.words.length, 'word')}${pending.folder ? ' · folder: ' + esc(pending.folder) : ''}</p>
+    return bar('Shared list') + `<main class="wrap"><h2>${esc(pending.icon || '📝')} ${esc(pending.name)}</h2><p class="hint">${plural(pending.words.length, 'word')}${pending.folder ? ' · folder: ' + esc(pending.folder) : ''}</p>
       <ul class="words">${pending.words.slice(0, 12).map(w => `<li>${esc(w)}</li>`).join('')}${pending.words.length > 12 ? `<li>+ ${pending.words.length - 12} more</li>` : ''}</ul>
       <div class="btns"><button class="btn main" data-act="addimport">Add to my lists</button><button class="btn" data-act="home">No thanks</button></div></main>`;
   },
@@ -187,14 +189,21 @@ const V = {
       <h2>Controls</h2>${sw('tilt', 'Tilt controls', 'Tilt down if you got it, up to pass')}${sw('swap', 'Swap tilt directions', 'If down and up are the wrong way round')}
       <p class="f" style="font-weight:700;margin:14px 0 6px">Tilt sensitivity</p><div class="pills">${Object.entries(SENS).map(([k, v]) => `<button class="pill" data-act="sens" data-s="${k}" aria-pressed="${s.sens === k}">${v.label}</button>`).join('')}</div>
       <p class="hint" style="margin-top:6px">Lower means you have to tip the phone further and hold it there a moment.</p>
-      <div class="btns" style="margin:4px 0 0"><button class="btn" data-act="tiltcheck">Test tilt</button></div>
       <h2>Sound and feel</h2>${sw('sound', 'Sounds')}${sw('vibe', 'Vibration', isIOS ? 'iPhones don\u2019t allow this in web apps' : '')}
       <h2>Played words</h2><p class="hint">Heads Up remembers words you've had so they don't repeat until a deck runs out.</p>
       <div class="btns" style="margin-top:0"><button class="btn warn" data-act="resetall" id="resetall">Forget all played words</button></div></main>`;
   },
   tilt() {
+    if (param === 'first') return bar('Quick tilt test') + `<main class="wrap"><p class="hint" style="margin-top:4px">First game on this phone. Phones report tilt differently, so this checks which way is down. It takes 10 seconds and only happens once.</p><p class="step" id="t-step">Hold the phone sideways on your forehead, screen facing out.</p><p class="hint" id="t-sub">Starting the motion sensor…</p><div class="meter"><span id="t-dot"></span></div>
+      <div class="btns"><button class="btn" data-act="tiltrestart">Start again</button><button class="btn main" data-act="tiltplay">Play</button></div><div class="btns" style="margin-top:8px"><button class="btn" data-act="tiltoff">Skip, use tapping only</button></div></main>`;
     return bar('Test tilt') + `<main class="wrap"><p class="step" id="t-step">Hold the phone sideways on your forehead, screen facing out.</p><p class="hint" id="t-sub">Starting the motion sensor…</p><div class="meter"><span id="t-dot"></span></div>
       <div class="btns"><button class="btn" data-act="tiltrestart">Start again</button><button class="btn main" data-act="back">Done</button></div></main>`;
+  },
+  words() {
+    const d = DECK[param]; if (!d) return V.home();
+    const used = new Set(S.used[d.id] || []);
+    return bar(d.name) + `<main class="wrap"><p class="hint">${esc(d.icon || '')} ${plural(d.words.length, 'word')}${used.size ? ` · ${used.size} played (crossed out). They come back once the deck runs low.` : ''}</p>
+      <ul class="words">${d.words.map(w => `<li class="${used.has(w) ? 'n' : ''}">${esc(w)}</li>`).join('')}</ul></main>`;
   },
   results() {
     const r = lastRound; if (!r) return V.home();
@@ -226,7 +235,7 @@ function render() {
 let shareLink = '';
 async function makeLink() {
   const l = listById(param); if (!l) return;
-  try { shareLink = baseUrl() + '#list=' + await pack({ n: l.name, f: l.folder || '', w: l.words }); }
+  try { shareLink = baseUrl() + '#list=' + await pack({ n: l.name, f: l.folder || '', i: l.icon || '', w: l.words }); }
   catch (e) { shareLink = ''; }
   const ta = $('#s-link'); if (ta) ta.value = shareLink || 'Could not make a link. Use "Copy words as text" instead.';
 }
@@ -251,12 +260,13 @@ app.addEventListener('click', async e => {
   if (a === 'resetgroup') { GROUPS[+b.dataset.i].decks.forEach(d => delete S.used[d.id]); save(); toast('Played words reset'); return render(); }
   if (a === 'edit') return go('edit', b.dataset.id || null);
   if (a === 'savelist') {
+    const icon = firstChar($('#f-icon').value) || '📝';
     const name = $('#f-name').value.trim().slice(0, 60), folder = $('#f-folder').value.trim().slice(0, 40), words = parseWords($('#f-words').value);
     if (!name) { toast('Give your list a name'); return $('#f-name').focus(); }
     if (words.length < 3) { toast('Add at least 3 words'); return $('#f-words').focus(); }
     let l = param && listById(param);
-    if (l) Object.assign(l, { name, folder, words });
-    else { l = { id: newId(), name, folder, words }; S.lists.push(l); S.sel.push('L:' + l.id); }
+    if (l) Object.assign(l, { name, folder, words, icon });
+    else { l = { id: newId(), name, folder, words, icon }; S.lists.push(l); S.sel.push('L:' + l.id); }
     S.used['L:' + l.id] = (S.used['L:' + l.id] || []).filter(w => words.includes(w));
     save(); toast('Saved'); return back();
   }
@@ -266,6 +276,10 @@ app.addEventListener('click', async e => {
     save(); toast('List deleted'); return back();
   }
   if (a === 'share') return go('share', b.dataset.id);
+  if (a === 'pickicon') { $('#f-icon').value = b.dataset.e; app.querySelectorAll('[data-act=pickicon]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
+  if (a === 'words') return go('words', b.dataset.id);
+  if (a === 'tiltplay') { if (!S.settings.sign) S.settings.tiltSkipped = true; save(); return startRound(); }
+  if (a === 'tiltoff') { S.settings.tilt = false; save(); return startRound(); }
   if (a === 'copylink') { if (shareLink) copy(shareLink); return; }
   if (a === 'copywords') { const l = listById(param); if (l) copy(l.words.join('\n')); return; }
   if (a === 'sharenative') {
@@ -275,7 +289,7 @@ app.addEventListener('click', async e => {
   }
   if (a === 'addimport') {
     if (!pending) return go('home');
-    const l = { id: newId(), name: pending.name, folder: pending.folder, words: pending.words };
+    const l = { id: newId(), name: pending.name, folder: pending.folder, icon: pending.icon || '📝', words: pending.words };
     S.lists.push(l); S.sel.push('L:' + l.id); pending = null; save(); toast('List added and picked'); return go('lists');
   }
   if (a === 'teamn') {
@@ -343,7 +357,7 @@ async function askMotion() {
   } catch (e) { return false; }
 }
 /* normalised: negative = screen tipped toward the floor ("down") */
-const baseSign = () => S.settings.sign || (isIOS ? -1 : 1);
+const baseSign = () => (isIOS ? -1 : 1);
 const norm = raw => raw * baseSign() * (S.settings.swap ? -1 : 1);
 
 let tc = null;
@@ -365,7 +379,7 @@ async function startTiltCheck() {
       tc.stage = 'back'; s.textContent = 'Got it. Back to upright…'; tone(990, .1);
     }
     else if (tc.stage === 'back' && Math.abs(raw) < 3) { tc.stage = 'up'; s.textContent = 'Now tilt it UP (screen to the ceiling).'; }
-    else if (tc.stage === 'up' && norm(raw) > 7) { tc.stage = 'done'; s.textContent = 'Tilt is working!'; u.textContent = 'Down = got it, up = pass. Saved for next time.'; tone(1320, .15); buzz(80); }
+    else if (tc.stage === 'up' && norm(raw) > 7) { tc.stage = 'done'; s.textContent = 'Tilt is working!'; u.textContent = param === 'first' ? 'Down = got it, up = pass. Tap Play when you\u2019re ready.' : 'Down = got it, up = pass. Saved for next time.'; tone(1320, .15); buzz(80); }
   };
 }
 
@@ -439,7 +453,7 @@ function finish() {
   if (R.team != null) { S.teams.scores[R.team] += pts; S.teams.turn = (R.team + 1) % S.teams.n; }
   save(); lastRound = R; R = null; motionHandler = null;
   pE.classList.add('hide'); document.body.style.overflow = ''; screenOff();
-  go('results');
+  if (view === 'tilt') { try { history.replaceState({ v: 'results' }, ''); } catch (e) {} go('results', null, false); } else go('results');
 }
 $('#phit').addEventListener('click', () => mark(true));
 $('#ppass').addEventListener('click', () => mark(false));

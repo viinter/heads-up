@@ -22,8 +22,7 @@ Open the address in your browser and use **Add to Home screen** (Firefox: ⋮ me
 Tilt needs the page to be served over https, which GitHub Pages does.
 
 - **iPhone:** the first time you start a round, iOS asks to allow motion access. Tap **Allow**.
-- **Any phone:** go to Settings → **Test tilt** once. It learns which way is down on your phone.
-- If down and up are the wrong way round, turn on **Swap tilt directions** in Settings.
+- If down and up are the wrong way round on a phone, turn on **Swap tilt directions** in Settings on that phone.
 - Turn off your phone's rotation lock so the word turns sideways with the phone.
 - Tapping the right side (got it) or left side (pass) always works too.
 
