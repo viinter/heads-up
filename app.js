@@ -120,6 +120,7 @@ function poolInfo() {
   return n;
 }
 function dock() {
+  if (!S.mix) return '';
   const n = S.sel.length, w = poolInfo();
   const team = S.teams.n > 1 ? ` · ${esc(S.teams.names[S.teams.turn])} next` : '';
   return `<div class="dock"><div class="in"><div class="sum"><b>${n ? plural(n, 'deck') : 'No decks picked'}</b>${n ? plural(w, 'word') + team : 'Tick one or more to play'}</div><button class="play" data-act="start" ${w < 3 ? 'disabled' : ''}>Play</button></div></div>`;
@@ -127,6 +128,13 @@ function dock() {
 
 const HEAD_SVG = `<svg viewBox="0 0 230 200" aria-hidden="true"><ellipse cx="120" cy="150" rx="88" ry="78" fill="#f2b27a" stroke="#141414" stroke-width="5"/><path d="M40 120c6-48 46-70 84-70s76 22 82 66c-30-14-60-22-82-22s-56 8-84 26z" fill="#141414"/><rect x="66" y="20" width="110" height="72" rx="12" fill="#141414"/><rect x="74" y="28" width="94" height="56" rx="6" fill="#ff3d7f"/><text x="121" y="63" text-anchor="middle" font-family="Bungee,sans-serif" font-size="17" fill="#fff">LLAMA</text><circle cx="92" cy="150" r="7" fill="#141414"/><circle cx="150" cy="150" r="7" fill="#141414"/><path d="M100 182q22 16 44 0" fill="none" stroke="#141414" stroke-width="5" stroke-linecap="round"/></svg>`;
 
+const mixBtn = () => `<button class="icon" data-act="mix" aria-pressed="${!!S.mix}">${S.mix ? 'Mixing' : 'Mix'}</button>`;
+function deckBtn(id, icon, name, small) {
+  const inner = `<em class="ic">${esc(icon)}</em><span><b>${esc(name)}</b><small>${small}</small></span>`;
+  return S.mix
+    ? `<button class="deck" data-act="toggle" data-id="${esc(id)}" aria-pressed="${S.sel.includes(id)}"><span class="box"></span>${inner}</button>`
+    : `<button class="deck" data-act="playdeck" data-id="${esc(id)}">${inner}<span class="go" aria-hidden="true">▶</span></button>`;
+}
 const V = {
   home() {
     const mineSel = S.sel.filter(id => id.startsWith('L:')).length;
@@ -136,16 +144,16 @@ const V = {
         return `<button class="tile" data-act="group" data-i="${i}">${picked ? `<i class="badge">${picked}</i>` : ''}<em class="ic">${esc(g.icon)}</em><b>${esc(g.group)}</b><span>${plural(g.decks.length, 'deck')}</span></button>`;
       })).join('');
     return `<header class="hero"><div class="top"><button class="icon" data-act="teams">Teams</button><button class="icon" data-act="settings">Settings</button></div><h1>Heads Up</h1><p>Phone on your forehead. Friends shout clues.</p>${HEAD_SVG}</header>
-      <main class="wrap"><h2>Pick decks</h2><p class="hint">Tick as many as you like. They mix together.</p><div class="tiles">${tiles}</div>
+      <main class="wrap"><h2>Pick a deck</h2><p class="hint">Open a group and tap a deck to play.${S.mix ? ' Mixing is on: tick decks, then tap Play.' : ''}</p><div class="tiles">${tiles}</div>
       <h2>How to play</h2><p class="hint" style="opacity:.9">Hold the phone sideways on your forehead, screen facing your friends. They describe or act out the word. Tilt down if you got it, up to pass, or tap the right or left side. Turn off your phone's rotation lock first.</p></main>${dock()}`;
   },
   group() {
     const g = GROUPS[param]; if (!g) return V.home();
     const all = g.decks.every(d => S.sel.includes(d.id));
-    return bar(g.group, `<button class="icon" data-act="all" data-i="${param}">${all ? 'None' : 'All'}</button>`) +
-      `<main class="wrap"><div class="decks">${g.decks.map(d => {
+    return bar(g.group, mixBtn()) +
+      `<main class="wrap">${S.mix ? `<p class="hint">Tick the decks to mix, then tap Play. <button class="link" data-act="all" data-i="${param}">${all ? 'Untick all' : 'Tick all'}</button></p>` : ''}<div class="decks">${g.decks.map(d => {
         const used = parts(d.id).reduce((n, p) => n + (S.used[p] || []).length, 0);
-        return `<div class="deckrow"><button class="deck" data-act="toggle" data-id="${esc(d.id)}" aria-pressed="${S.sel.includes(d.id)}"><span class="box"></span><em class="ic">${esc(d.icon || '🃏')}</em><span><b>${esc(d.name)}</b><small>${esc(d.note || '')} · ${plural(d.all.length, 'word')}${used ? ` · ${used} played` : ''}</small></span></button></div>`;
+        return `<div class="deckrow">${deckBtn(d.id, d.icon || '🃏', d.name, `${esc(d.note || '')} · ${plural(d.all.length, 'word')}${used ? ` · ${used} played` : ''}`)}</div>`;
       }).join('')}</div>
       <div class="btns"><button class="btn" data-act="resetgroup" data-i="${param}">Reset played words</button></div></main>${dock()}`;
   },
@@ -155,9 +163,9 @@ const V = {
     const keys = Object.keys(folders).sort((a, b) => a === '' ? -1 : b === '' ? 1 : a.localeCompare(b));
     const body = S.lists.length ? keys.map(f => `${keys.length > 1 || f ? `<div class="folder">${esc(f || 'No folder')}</div>` : ''}<div class="decks">${folders[f].map(l => {
       const id = 'L:' + l.id;
-      return `<div class="deckrow"><button class="deck" data-act="toggle" data-id="${esc(id)}" aria-pressed="${S.sel.includes(id)}"><span class="box"></span><em class="ic">${esc(l.icon || '📝')}</em><span><b>${esc(l.name)}</b><small>${plural(l.words.length, 'word')}</small></span></button><button class="mini" data-act="edit" data-id="${esc(l.id)}">Edit</button><button class="mini" data-act="share" data-id="${esc(l.id)}">Share</button></div>`;
+      return `<div class="deckrow">${deckBtn(id, l.icon || '📝', l.name, plural(l.words.length, 'word'))}<button class="mini" data-act="edit" data-id="${esc(l.id)}">Edit</button><button class="mini" data-act="share" data-id="${esc(l.id)}">Share</button></div>`;
     }).join('')}</div>`).join('') : `<div class="empty">No lists yet. Make one with your own words: in-jokes, people you know, anything.</div>`;
-    return bar('Your lists') + `<main class="wrap"><div class="btns" style="margin:0 0 16px"><button class="btn main" data-act="edit">+ New list</button></div>${body}
+    return bar('Your lists', mixBtn()) + `<main class="wrap"><div class="btns" style="margin:0 0 16px"><button class="btn main" data-act="edit">+ New list</button></div>${body}
       <p class="hint" style="margin-top:18px">To add a list a friend shared, just open their link.</p></main>${dock()}`;
   },
   edit() {
@@ -223,7 +231,7 @@ const V = {
       <main class="wrap" style="padding-bottom:40px">${t.n > 1 ? `<div class="board">${Array.from({ length: t.n }, (_, i) => `<div class="${i === t.turn ? 'now' : ''}">${esc(t.names[i])}<b>${t.scores[i]}</b></div>`).join('')}</div>` : ''}
       ${r.reshuffled ? '<p class="note">You\u2019d played nearly every word in these decks, so they\u2019ve been reshuffled and words may repeat.</p>' : ''}
       <h2>This round</h2><ul class="words">${r.log.length ? r.log.map(x => `<li class="${x.ok ? 'y' : 'n'}">${esc(x.w)}<span>${x.ok ? '✓' : '✗'}</span></li>`).join('') : '<li>No words played</li>'}</ul>
-      <div class="btns"><button class="btn" data-act="home">Menu</button>${t.n > 1 ? '<button class="btn" data-act="endgame">End game</button>' : ''}<button class="btn main" data-act="start">${t.n > 1 ? esc(t.names[t.turn]) + '\u2019s turn' : 'Play again'}</button></div></main>`;
+      <div class="btns"><button class="btn" data-act="home">Menu</button>${t.n > 1 ? '<button class="btn" data-act="endgame">End game</button>' : ''}<button class="btn main" data-act="again">${t.n > 1 ? esc(t.names[t.turn]) + '\u2019s turn' : 'Play again'}</button></div></main>`;
   },
   winner() {
     const t = S.teams, order = Array.from({ length: t.n }, (_, i) => i).sort((a, b) => t.scores[b] - t.scores[a]);
@@ -289,8 +297,7 @@ app.addEventListener('click', async e => {
   if (a === 'share') return go('share', b.dataset.id);
   if (a === 'pickicon') { $('#f-icon').value = b.dataset.e; app.querySelectorAll('[data-act=pickicon]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
   if (a === 'words') return go('words', b.dataset.id);
-  if (a === 'tiltplay') { if (!S.settings.sign) S.settings.tiltSkipped = true; save(); return startRound(); }
-  if (a === 'tiltoff') { S.settings.tilt = false; save(); return startRound(); }
+
   if (a === 'copylink') { if (shareLink) copy(shareLink); return; }
   if (a === 'copywords') { const l = listById(param); if (l) copy(l.words.join('\n')); return; }
   if (a === 'sharenative') {
@@ -301,7 +308,7 @@ app.addEventListener('click', async e => {
   if (a === 'addimport') {
     if (!pending) return go('home');
     const l = { id: newId(), name: pending.name, folder: pending.folder, icon: pending.icon || '📝', words: pending.words };
-    S.lists.push(l); S.sel.push('L:' + l.id); pending = null; save(); toast('List added and picked'); return go('lists');
+    S.lists.push(l); S.sel.push('L:' + l.id); pending = null; save(); toast('List added'); return go('lists');
   }
   if (a === 'teamn') {
     const n = +b.dataset.n; readTeamNames(); S.teams.n = n; if (S.teams.turn >= n) S.teams.turn = 0; save(); return render();
@@ -317,7 +324,10 @@ app.addEventListener('click', async e => {
     if (!delArm) { delArm = true; b.textContent = 'Tap again to forget'; return; }
     S.used = {}; save(); toast('All decks are fresh again'); delArm = false; return render();
   }
-  if (a === 'start') return startRound();
+  if (a === 'start') return startRound(S.sel);
+  if (a === 'playdeck') return startRound([b.dataset.id]);
+  if (a === 'again') return startRound(lastRound ? lastRound.ids : S.sel);
+  if (a === 'mix') { S.mix = !S.mix; save(); toast(S.mix ? 'Mixing on: tick decks, then tap Play' : 'Mixing off: tap a deck to play'); return render(); }
 });
 app.addEventListener('input', e => { if (e.target.id && e.target.id.startsWith('team-')) { readTeamNames(); save(); } });
 function readTeamNames() {
@@ -396,9 +406,9 @@ async function startTiltCheck() {
 
 /* ---------- a round ---------- */
 let R = null, lastRound = null, tick = null;
-function buildPool() {
+function buildPool(ids) {
   const seen = new Set(), all = [], srcs = new Set();
-  for (const id of S.sel) {
+  for (const id of ids) {
     const real = id.startsWith('L:') ? [id] : parts(id);
     for (const p of real) {
       const s = p.startsWith('L:') ? source(p) : DECK[p]; if (!s) continue; srcs.add(p);
@@ -411,14 +421,18 @@ function buildPool() {
 }
 const pE = $('#play'), pW = $('#pword'), pC = $('#pcount'), pT = $('#ptime'), pI = $('#pinfo');
 
-async function startRound() {
-  const pool = buildPool();
-  if (pool.all.length < 3) return toast('Pick at least one deck first');
+async function startRound(ids) {
+  ids = (ids || []).filter(source);
+  const pool = buildPool(ids);
+  if (pool.all.length < 3) return toast(S.mix ? 'Tick at least one deck first' : 'Pick a deck first');
   tone(440, .04);
   const motionP = S.settings.tilt ? askMotion() : Promise.resolve(false);
-  R = { items: pool.items, i: 0, log: [], phase: 'count', team: S.teams.n > 1 ? S.teams.turn : null, reshuffled: pool.reshuffled, all: pool.all, armed: false, lock: false };
+  R = { ids, items: pool.items, i: 0, log: [], phase: 'ready', team: S.teams.n > 1 ? S.teams.turn : null, reshuffled: pool.reshuffled, all: pool.all, armed: false, lock: false };
   pE.classList.remove('hide', 'ok', 'no'); document.body.style.overflow = 'hidden';
-  pT.textContent = S.settings.time; pW.classList.add('hide'); pC.classList.remove('hide');
+  pT.textContent = S.settings.time; pT.classList.remove('hurry'); pW.classList.add('hide'); pC.classList.remove('hide');
+  const one = ids.length === 1 ? source(ids[0]) : null, icon = one ? (ids[0].startsWith('L:') ? (listById(ids[0].slice(2)) || {}).icon || '📝' : DECK[ids[0]].icon) : '🎲';
+  pE.classList.add('rdy');
+  pC.innerHTML = `<i class="rdy-ic">${esc(icon)}</i><strong>${esc(one ? one.name : plural(ids.length, 'deck') + ' mixed')}</strong><span>${R.team != null ? esc(S.teams.names[R.team]) + '\u2019s turn · ' : ''}Hold the phone on your forehead</span><em>Tap anywhere to start</em>`;
   pI.textContent = (R.team != null ? S.teams.names[R.team] + ' · ' : '') + 'Tap mode';
   screenOn();
   motionHandler = raw => {
@@ -434,18 +448,31 @@ async function startRound() {
     if (now - R.tip.at >= c.hold) { R.armed = false; R.tip = null; mark(dir === 'down'); }
   };
   motionP.catch(() => {});
-  let c = 3; pC.querySelector('b').textContent = c;
+}
+function countdown() {
+  R.phase = 'count'; pE.classList.remove('rdy'); tone(440, .08);
+  let c = 3; pC.innerHTML = '<b>3</b><span>Get ready…</span>';
   R.cd = setInterval(() => {
     c--; if (c > 0) { pC.querySelector('b').textContent = c; tone(440, .08); }
     else { clearInterval(R.cd); tone(880, .15); begin(); }
   }, 1000);
+}
+pE.addEventListener('click', e => {
+  if (R && R.phase === 'ready' && !e.target.closest('#pend')) { e.stopPropagation(); e.preventDefault(); countdown(); }
+}, true);
+function cancelRound() {
+  clearInterval(R.cd); pE.classList.remove('rdy'); R = null; motionHandler = null;
+  pE.classList.add('hide'); document.body.style.overflow = ''; screenOff();
 }
 function begin() {
   R.phase = 'play'; R.endAt = Date.now() + S.settings.time * 1000; R.last = S.settings.time;
   pC.classList.add('hide'); pW.classList.remove('hide'); next();
   tick = setInterval(() => {
     const left = Math.max(0, Math.ceil((R.endAt - Date.now()) / 1000));
-    if (left !== R.last) { R.last = left; pT.textContent = left; if (left <= 5 && left > 0) tone(660, .06); }
+    if (left !== R.last) {
+      R.last = left; pT.textContent = left; pT.classList.toggle('hurry', left <= 5 && left > 0);
+      if (left <= 5 && left > 0) { tone(1320, .08); setTimeout(() => tone(1320, .08), 170); buzz(40); }
+    }
     if (left <= 0) finish();
   }, 100);
 }
@@ -464,6 +491,7 @@ function mark(ok) {
 }
 function finish() {
   if (!R) return;
+  if (R.phase === 'ready' || R.phase === 'count') return cancelRound();
   clearInterval(tick); clearInterval(R.cd);
   R.phase = 'done'; tone(300, .5, 'sawtooth'); buzz(300);
   const pts = R.log.filter(x => x.ok).length;
