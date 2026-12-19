@@ -17,6 +17,16 @@ const GROUPS = (window.NOGGIN_DECKS || []).map(g => ({
 }));
 const DECK = {};
 GROUPS.forEach(g => g.decks.forEach(d => DECK[d.id] = d));
+/* a deck can pull in other decks with includes: [...]; parts() lists the real decks behind it */
+function parts(id, seen = new Set()) {
+  const d = DECK[id]; if (!d || seen.has(id)) return []; seen.add(id);
+  return [id].concat(...(d.includes || []).map(x => parts(x, seen)));
+}
+Object.values(DECK).forEach(d => {
+  const out = [], k = new Set();
+  parts(d.id).forEach(p => DECK[p].words.forEach(w => { const l = w.toLowerCase(); if (!k.has(l)) { k.add(l); out.push(w); } }));
+  d.all = out;
+});
 
 /* ---------- saved state ---------- */
 let S = {
@@ -34,7 +44,7 @@ const listById = id => S.lists.find(l => l.id === id);
 const firstChar = t => { t = String(t || '').trim(); if (!t) return ''; try { return [...new Intl.Segmenter().segment(t)][0].segment; } catch (e) { return [...t][0]; } };
 function source(id) {
   if (id.startsWith('L:')) { const l = listById(id.slice(2)); return l && { id, name: l.name, words: l.words }; }
-  const d = DECK[id]; return d && { id, name: d.name, words: d.words };
+  const d = DECK[id]; return d && { id, name: d.name, words: d.all };
 }
 S.sel = S.sel.filter(source);
 
@@ -134,8 +144,8 @@ const V = {
     const all = g.decks.every(d => S.sel.includes(d.id));
     return bar(g.group, `<button class="icon" data-act="all" data-i="${param}">${all ? 'None' : 'All'}</button>`) +
       `<main class="wrap"><div class="decks">${g.decks.map(d => {
-        const used = (S.used[d.id] || []).length;
-        return `<div class="deckrow"><button class="deck" data-act="toggle" data-id="${esc(d.id)}" aria-pressed="${S.sel.includes(d.id)}"><span class="box"></span><em class="ic">${esc(d.icon || '🃏')}</em><span><b>${esc(d.name)}</b><small>${esc(d.note || '')} · ${plural(d.words.length, 'word')}${used ? ` · ${used} played` : ''}</small></span></button><button class="mini" data-act="words" data-id="${esc(d.id)}">Words</button></div>`;
+        const used = parts(d.id).reduce((n, p) => n + (S.used[p] || []).length, 0);
+        return `<div class="deckrow"><button class="deck" data-act="toggle" data-id="${esc(d.id)}" aria-pressed="${S.sel.includes(d.id)}"><span class="box"></span><em class="ic">${esc(d.icon || '🃏')}</em><span><b>${esc(d.name)}</b><small>${esc(d.note || '')} · ${plural(d.all.length, 'word')}${used ? ` · ${used} played` : ''}</small></span></button></div>`;
       }).join('')}</div>
       <div class="btns"><button class="btn" data-act="resetgroup" data-i="${param}">Reset played words</button></div></main>${dock()}`;
   },
@@ -191,7 +201,8 @@ const V = {
       <p class="hint" style="margin-top:6px">Lower means you have to tip the phone further and hold it there a moment.</p>
       <h2>Sound and feel</h2>${sw('sound', 'Sounds')}${sw('vibe', 'Vibration', isIOS ? 'iPhones don\u2019t allow this in web apps' : '')}
       <h2>Played words</h2><p class="hint">Heads Up remembers words you've had so they don't repeat until a deck runs out.</p>
-      <div class="btns" style="margin-top:0"><button class="btn warn" data-act="resetall" id="resetall">Forget all played words</button></div></main>`;
+      <div class="btns" style="margin-top:0"><button class="btn warn" data-act="resetall" id="resetall">Forget all played words</button></div>
+      <p class="hint" style="margin-top:24px">This version: ${GROUPS.length} groups · ${Object.keys(DECK).length} decks</p></main>`;
   },
   tilt() {
     if (param === 'first') return bar('Quick tilt test') + `<main class="wrap"><p class="hint" style="margin-top:4px">First game on this phone. Phones report tilt differently, so this checks which way is down. It takes 10 seconds and only happens once.</p><p class="step" id="t-step">Hold the phone sideways on your forehead, screen facing out.</p><p class="hint" id="t-sub">Starting the motion sensor…</p><div class="meter"><span id="t-dot"></span></div>
@@ -257,7 +268,7 @@ app.addEventListener('click', async e => {
     g.decks.forEach(d => { const i = S.sel.indexOf(d.id); if (all && i >= 0) S.sel.splice(i, 1); if (!all && i < 0) S.sel.push(d.id); });
     save(); return render();
   }
-  if (a === 'resetgroup') { GROUPS[+b.dataset.i].decks.forEach(d => delete S.used[d.id]); save(); toast('Played words reset'); return render(); }
+  if (a === 'resetgroup') { GROUPS[+b.dataset.i].decks.forEach(d => parts(d.id).forEach(p => delete S.used[p])); save(); toast('Played words reset'); return render(); }
   if (a === 'edit') return go('edit', b.dataset.id || null);
   if (a === 'savelist') {
     const icon = firstChar($('#f-icon').value) || '📝';
@@ -386,10 +397,16 @@ async function startTiltCheck() {
 /* ---------- a round ---------- */
 let R = null, lastRound = null, tick = null;
 function buildPool() {
-  const seen = new Set(), all = [];
-  for (const id of S.sel) { const s = source(id); if (!s) continue; for (const w of s.words) { const k = w.toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push({ w, src: id }); } } }
+  const seen = new Set(), all = [], srcs = new Set();
+  for (const id of S.sel) {
+    const real = id.startsWith('L:') ? [id] : parts(id);
+    for (const p of real) {
+      const s = p.startsWith('L:') ? source(p) : DECK[p]; if (!s) continue; srcs.add(p);
+      for (const w of s.words) { const k = w.toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push({ w, src: p }); } }
+    }
+  }
   let fresh = all.filter(x => !(S.used[x.src] || []).includes(x.w)), reshuffled = false;
-  if (fresh.length < Math.min(15, all.length)) { S.sel.forEach(id => delete S.used[id]); fresh = all; reshuffled = true; save(); }
+  if (fresh.length < Math.min(15, all.length)) { srcs.forEach(id => delete S.used[id]); fresh = all; reshuffled = true; save(); }
   return { items: shuffle(fresh), reshuffled, all };
 }
 const pE = $('#play'), pW = $('#pword'), pC = $('#pcount'), pT = $('#ptime'), pI = $('#pinfo');
@@ -477,5 +494,5 @@ async function boot() {
   go('home', null, false);
 }
 boot();
-if ('serviceWorker' in navigator && location.protocol === 'https:') { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+if ('serviceWorker' in navigator && location.protocol === 'https:') { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}); }
 }
