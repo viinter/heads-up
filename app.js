@@ -138,10 +138,10 @@ function deckBtn(id, icon, name, small) {
 const V = {
   home() {
     const mineSel = S.sel.filter(id => id.startsWith('L:')).length;
-    const tiles = [`<button class="tile mine" data-act="lists">${mineSel ? `<i class="badge">${mineSel}</i>` : ''}<em class="ic">✏️</em><b>Your lists</b><span>${S.lists.length ? plural(S.lists.length, 'list') : 'Make your own'}</span></button>`]
+    const tiles = [`<button class="tile mine" data-act="lists">${S.mix && mineSel ? `<i class="badge">${mineSel}</i>` : ''}<em class="ic">✏️</em><b>Your lists</b><span>${S.lists.length ? plural(S.lists.length, 'list') : 'Make your own'}</span></button>`]
       .concat(GROUPS.map((g, i) => {
         const picked = g.decks.filter(d => S.sel.includes(d.id)).length;
-        return `<button class="tile" data-act="group" data-i="${i}">${picked ? `<i class="badge">${picked}</i>` : ''}<em class="ic">${esc(g.icon)}</em><b>${esc(g.group)}</b><span>${plural(g.decks.length, 'deck')}</span></button>`;
+        return `<button class="tile" data-act="group" data-i="${i}">${S.mix && picked ? `<i class="badge">${picked}</i>` : ''}<em class="ic">${esc(g.icon)}</em><b>${esc(g.group)}</b><span>${plural(g.decks.length, 'deck')}</span></button>`;
       })).join('');
     return `<header class="hero"><div class="top"><button class="icon" data-act="teams">Teams</button><button class="icon" data-act="settings">Settings</button></div><h1>Heads Up</h1><p>Phone on your forehead. Friends shout clues.</p>${HEAD_SVG}</header>
       <main class="wrap"><h2>Pick a deck</h2><p class="hint">Open a group and tap a deck to play.${S.mix ? ' Mixing is on: tick decks, then tap Play.' : ''}</p><div class="tiles">${tiles}</div>
