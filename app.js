@@ -6,6 +6,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const KEY = 'noggin.v1';
 const TIMES = [30, 45, 60, 90, 120];
+/* tilt sensitivity: how far to tip (out of ~9.8), how upright to return, how long to hold (ms) */
+const SENS = { low: { go: 9.0, back: 2.5, hold: 250, label: 'Low' }, med: { go: 8.3, back: 3, hold: 150, label: 'Medium' }, high: { go: 7, back: 4, hold: 0, label: 'High' } };
 const MAX_WORDS = 1500, MAX_LEN = 60;
 
 /* ---------- decks ---------- */
@@ -18,7 +20,7 @@ GROUPS.forEach(g => g.decks.forEach(d => DECK[d.id] = d));
 
 /* ---------- saved state ---------- */
 let S = {
-  settings: { time: 60, sound: true, vibe: true, tilt: true, swap: false, sign: 0 },
+  settings: { time: 60, sound: true, vibe: true, tilt: true, swap: false, sign: 0, sens: 'med' },
   sel: [], lists: [], used: {},
   teams: { n: 1, names: ['Team 1', 'Team 2', 'Team 3', 'Team 4'], scores: [0, 0, 0, 0], turn: 0 }
 };
@@ -183,6 +185,8 @@ const V = {
     const sw = (k, t, sub) => `<button class="sw" role="switch" data-act="sw" data-k="${k}" aria-checked="${!!s[k]}"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><i></i></button>`;
     return bar('Settings') + `<main class="wrap"><h2>Round length</h2><div class="pills">${TIMES.map(x => `<button class="pill" data-act="time" data-t="${x}" aria-pressed="${s.time === x}">${x}s</button>`).join('')}</div>
       <h2>Controls</h2>${sw('tilt', 'Tilt controls', 'Tilt down if you got it, up to pass')}${sw('swap', 'Swap tilt directions', 'If down and up are the wrong way round')}
+      <p class="f" style="font-weight:700;margin:14px 0 6px">Tilt sensitivity</p><div class="pills">${Object.entries(SENS).map(([k, v]) => `<button class="pill" data-act="sens" data-s="${k}" aria-pressed="${s.sens === k}">${v.label}</button>`).join('')}</div>
+      <p class="hint" style="margin-top:6px">Lower means you have to tip the phone further and hold it there a moment.</p>
       <div class="btns" style="margin:4px 0 0"><button class="btn" data-act="tiltcheck">Test tilt</button></div>
       <h2>Sound and feel</h2>${sw('sound', 'Sounds')}${sw('vibe', 'Vibration', isIOS ? 'iPhones don\u2019t allow this in web apps' : '')}
       <h2>Played words</h2><p class="hint">Heads Up remembers words you've had so they don't repeat until a deck runs out.</p>
@@ -279,6 +283,7 @@ app.addEventListener('click', async e => {
   }
   if (a === 'resetscores' || a === 'newgame') { readTeamNames(); S.teams.scores = [0, 0, 0, 0]; S.teams.turn = 0; save(); toast('Scores reset'); return go(a === 'newgame' ? 'home' : 'teams'); }
   if (a === 'endgame') { readTeamNames(); save(); return go('winner'); }
+  if (a === 'sens') { S.settings.sens = b.dataset.s; save(); return render(); }
   if (a === 'time') { S.settings.time = +b.dataset.t; save(); return render(); }
   if (a === 'sw') { const k = b.dataset.k; S.settings[k] = !S.settings[k]; save(); return render(); }
   if (a === 'tiltcheck') return go('tilt');
@@ -389,10 +394,13 @@ async function startRound() {
     if (!R) return;
     if (S.settings.tilt) pI.textContent = (R.team != null ? S.teams.names[R.team] + ' · ' : '') + 'Tilt on';
     if (R.phase !== 'play' || !S.settings.tilt) return;
-    const n = norm(raw);
-    if (Math.abs(n) < 4) { R.armed = true; return; }
-    if (!R.armed) return;
-    if (n < -7) { R.armed = false; mark(true); } else if (n > 7) { R.armed = false; mark(false); }
+    const n = norm(raw), c = SENS[S.settings.sens] || SENS.med, now = Date.now();
+    if (Math.abs(n) < c.back) { R.armed = true; R.tip = null; return; }
+    if (!R.armed || R.lock) return;
+    const dir = n < -c.go ? 'down' : n > c.go ? 'up' : null;
+    if (!dir) { R.tip = null; return; }
+    if (!R.tip || R.tip.dir !== dir) R.tip = { dir, at: now };
+    if (now - R.tip.at >= c.hold) { R.armed = false; R.tip = null; mark(dir === 'down'); }
   };
   motionP.catch(() => {});
   let c = 3; pC.querySelector('b').textContent = c;
