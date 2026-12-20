@@ -496,7 +496,7 @@ function mark(ok) {
   R.lock = true; pE.classList.add(ok ? 'ok' : 'no'); pW.textContent = ok ? 'Correct!' : 'Pass';
   ok ? (tone(990, .12), buzz(60)) : (tone(220, .18, 'sawtooth'), buzz([30, 40, 30]));
   const r = R;
-  setTimeout(() => { pE.classList.remove('ok', 'no'); r.lock = false; if (R === r && r.phase === 'play') next(); }, 550);
+  setTimeout(() => { pE.classList.remove('ok', 'no'); r.lock = false; if (R === r && r.phase === 'play') next(); }, 350);
 }
 function finish() {
   if (!R) return;
