@@ -6,7 +6,6 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const KEY = 'noggin.v1';
 const TIMES = [30, 45, 60, 90, 120];
-const CHALLENGES = ['Mime only, no talking', 'One-word clues only', 'Sounds only, no words', 'Whisper everything', 'No hands', 'Rhyming clues only', 'Talk like a robot', 'Posh voice only', 'Stand on one leg', 'Three words per clue, max', 'No pointing', 'Clues in slow motion'];
 const isArtic = () => S.settings.mode === 'artic';
 /* tilt sensitivity: how far to tip (out of ~9.8), how upright to return, how long to hold (ms) */
 const SENS = { low: { go: 9.0, back: 2.5, hold: 250, label: 'Low' }, med: { go: 8.3, back: 3, hold: 150, label: 'Medium' }, high: { go: 7, back: 4, hold: 0, label: 'High' } };
@@ -245,7 +244,6 @@ const V = {
     const s = S.settings;
     const sw = (k, t, sub) => `<button class="sw" role="switch" data-act="sw" data-k="${k}" aria-checked="${!!s[k]}"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><i></i></button>`;
     return bar('Settings') + `<main class="wrap"><h2>Round length</h2><div class="pills">${TIMES.map(x => `<button class="pill" data-act="time" data-t="${x}" aria-pressed="${s.time === x}">${x}s</button>`).join('')}</div>
-      <h2>Challenge rounds</h2>${sw('challenge', 'Challenge rounds', 'A random rule each round, like mime only or one-word clues')}
       <h2>Controls</h2>${sw('tilt', 'Tilt controls (Heads Up)', 'Tilt down if you got it, up to pass')}${sw('swap', 'Swap tilt directions', 'If down and up are the wrong way round')}
       <p class="f" style="font-weight:700;margin:14px 0 6px">Tilt sensitivity</p><div class="pills">${Object.entries(SENS).map(([k, v]) => `<button class="pill" data-act="sens" data-s="${k}" aria-pressed="${s.sens === k}">${v.label}</button>`).join('')}</div>
       <p class="hint" style="margin-top:6px">Lower means you have to tip the phone further and hold it there a moment.</p>
@@ -501,21 +499,21 @@ async function startRound(ids) {
   tone(440, .04);
   const artic = isArtic();
   const motionP = S.settings.tilt && !artic ? askMotion() : Promise.resolve(false);
-  const chal = S.settings.challenge ? CHALLENGES[Math.random() * CHALLENGES.length | 0] : '';
-  R = { artic, chal, ids, items: pool.items, i: 0, log: [], phase: 'ready', team: S.teams.n > 1 ? S.teams.turn : null, reshuffled: pool.reshuffled, all: pool.all, armed: false, lock: false };
+  R = { artic, ids, items: pool.items, i: 0, log: [], phase: 'ready', team: S.teams.n > 1 ? S.teams.turn : null, reshuffled: pool.reshuffled, all: pool.all, armed: false, lock: false };
   pE.classList.remove('hide', 'ok', 'no'); document.body.style.overflow = 'hidden';
   pT.textContent = S.settings.time; pT.classList.remove('hurry'); pW.classList.add('hide'); pC.classList.remove('hide');
   const one = ids.length === 1 ? source(ids[0]) : null, icon = one ? (ids[0].startsWith('L:') ? (listById(ids[0].slice(2)) || {}).icon || '📝' : DECK[ids[0]].icon) : '🎲';
   pE.classList.add('rdy'); pE.classList.toggle('artic', artic);
   $('#ppass').textContent = artic ? 'Pass' : '\u2190 Pass'; $('#phit').textContent = artic ? 'Got it \u2713' : 'Got it \u2192';
-  pC.innerHTML = `<i class="rdy-ic">${esc(icon)}</i><strong>${esc(one ? one.name : plural(ids.length, 'deck') + ' mixed')}</strong><span>${R.team != null ? esc(S.teams.names[R.team]) + '\u2019s turn · ' : ''}${artic ? 'Describer: hold the phone so only you can see it' : 'Hold the phone on your forehead'}</span>${chal ? `<span class="chal">Challenge: ${esc(chal)}</span>` : ''}<em>Tap anywhere to start</em>`;
-  const tag = (R.team != null ? S.teams.names[R.team] + ' · ' : '') + (chal ? chal : artic ? 'Articulate' : 'Tap mode');
+  R.readyHTML = `<i class="rdy-ic">${esc(icon)}</i><strong>${esc(one ? one.name : plural(ids.length, 'deck') + ' mixed')}</strong><span>${R.team != null ? esc(S.teams.names[R.team]) + '\u2019s turn · ' : ''}${artic ? 'Describer: hold the phone so only you can see it' : 'Hold the phone on your forehead'}</span><em>Tap anywhere to start</em>`;
+  pC.innerHTML = R.readyHTML;
+  const tag = (R.team != null ? S.teams.names[R.team] + ' · ' : '') + (artic ? 'Articulate' : 'Tap mode');
   pI.textContent = tag;
   screenOn(!artic);
   motionHandler = raw => {
     if (!R) return;
     if (R.artic) return;
-    if (S.settings.tilt && !R.chal) pI.textContent = (R.team != null ? S.teams.names[R.team] + ' · ' : '') + 'Tilt on';
+    if (S.settings.tilt) pI.textContent = (R.team != null ? S.teams.names[R.team] + ' · ' : '') + 'Tilt on';
     if (R.phase !== 'play' || !S.settings.tilt) return;
     const n = norm(raw), c = SENS[S.settings.sens] || SENS.med, now = Date.now();
     if (Math.abs(n) < c.back) { R.armed = true; R.tip = null; return; }
@@ -536,7 +534,8 @@ function countdown() {
   }, 1000);
 }
 pE.addEventListener('click', e => {
-  if (R && R.phase === 'ready' && !e.target.closest('#pend')) { e.stopPropagation(); e.preventDefault(); countdown(); }
+  if (!R || e.target.closest('#pend')) return;
+  if (R.phase === 'ready') { e.stopPropagation(); e.preventDefault(); countdown(); }
 }, true);
 function cancelRound() {
   clearInterval(R.cd); pE.classList.remove('rdy'); R = null; motionHandler = null;

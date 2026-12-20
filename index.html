@@ -147,20 +147,20 @@ label.f{display:block;font-weight:700;margin:14px 0 6px}
 #pend{border:2.5px solid var(--ink);background:transparent;color:var(--ink);border-radius:999px;min-height:44px;padding:0 14px;font-weight:700;position:relative;z-index:2}
 #play .stage{position:relative;display:grid;place-items:center;padding:0 22px}
 #pword{font:400 clamp(38px,10vw,108px)/1.05 Bungee,sans-serif;text-align:center;overflow-wrap:anywhere;max-width:100%}
-#pcount{text-align:center}
+#pcount{text-align:center;display:flex;flex-direction:column;align-items:center;gap:clamp(4px,1.5vh,10px);max-height:100%;padding:8px 0}
 #pcount b{display:block;font:400 clamp(90px,28vw,200px)/1 Bungee,sans-serif}
 #pcount span{display:block}
 #play.rdy .zones{visibility:hidden}
-#pcount .chal{display:inline-block;margin-top:10px;background:var(--pink);color:#fff;padding:6px 12px;border-radius:10px;font-weight:800}
+#pcount .chal{display:block;background:var(--pink);color:#fff;padding:8px 16px;border-radius:12px;font:400 clamp(16px,min(4.5vw,6vh),26px)/1.15 Bungee,sans-serif;max-width:100%}
 #play.artic .stage{padding-bottom:130px}
 #play.artic .zones{top:auto;height:auto;gap:12px;grid-template-columns:1fr 1.6fr;padding:0 calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
 #play.artic .zones button{opacity:1;justify-content:center;align-items:center;min-height:96px;padding:0 12px;border-radius:20px;font:400 clamp(20px,5vw,30px)/1 Bungee,sans-serif;border:3px solid var(--ink)}
 #play.artic #ppass{background:transparent;color:var(--ink)}
 #play.artic #phit{background:var(--ink);color:var(--sun)}
 #play.artic .zones #phit,#play.artic .zones #ppass{justify-content:center}
-#pcount strong{display:block;font:400 clamp(30px,7vw,56px)/1.1 Bungee,sans-serif;margin:6px 0}
-#pcount em{display:inline-block;margin-top:18px;font:400 clamp(20px,4.5vw,30px)/1 Bungee,sans-serif;background:var(--ink);color:var(--sun);padding:12px 20px;border-radius:14px;font-style:normal;animation:pulse 1.4s ease-in-out infinite}
-#pcount .rdy-ic{display:block;font-style:normal;font-size:clamp(40px,9vw,72px);line-height:1}
+#pcount strong{display:block;font:400 clamp(26px,min(7vw,9vh),56px)/1.1 Bungee,sans-serif;margin:0}
+#pcount em{display:inline-block;margin-top:clamp(6px,2vh,18px);font:400 clamp(20px,4.5vw,30px)/1 Bungee,sans-serif;background:var(--ink);color:var(--sun);padding:12px 20px;border-radius:14px;font-style:normal;animation:pulse 1.4s ease-in-out infinite}
+#pcount .rdy-ic{display:block;font-style:normal;font-size:clamp(32px,min(9vw,11vh),72px);line-height:1}
 #ptime.hurry{color:#c0143c;animation:pulse .5s ease-in-out infinite}
 @keyframes pulse{50%{transform:scale(1.08)}}
 .deck .go{margin-left:auto;font-size:16px;opacity:.55;flex:none}

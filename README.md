@@ -33,7 +33,7 @@ Use the switch in the top corner of the home screen:
 - **Heads Up:** the guesser holds the phone on their forehead and friends give clues. Tilt or tap to score.
 - **Articulate:** the describer holds the phone so only they can see it and describes each word. Tap **Got it** or **Pass**.
 
-Any deck works in either mode. Turn on **Challenge rounds** in Settings for a random rule each round.
+Any deck works in either mode.
 
 ## Adding or changing decks
 
