@@ -26,6 +26,15 @@ Tilt needs the page to be served over https, which GitHub Pages does.
 - Turn off your phone's rotation lock so the word turns sideways with the phone.
 - Tapping the right side (got it) or left side (pass) always works too.
 
+## Two ways to play
+
+Use the switch in the top corner of the home screen:
+
+- **Heads Up:** the guesser holds the phone on their forehead and friends give clues. Tilt or tap to score.
+- **Articulate:** the describer holds the phone so only they can see it and describes each word. Tap **Got it** or **Pass**.
+
+Any deck works in either mode. Turn on **Challenge rounds** in Settings for a random rule each round.
+
 ## Adding or changing decks
 
 All the built-in words are in `decks.js`. On GitHub, open the file, tap the pencil icon to edit, and follow the notes at the top of the file. Commit the change and the game updates within a few minutes. Open it twice to pick up the new version, because it keeps an offline copy.
