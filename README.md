@@ -39,6 +39,13 @@ Any deck works in either mode. Turn on **Challenge rounds** in Settings for a ra
 
 All the built-in words are in `decks.js`. On GitHub, open the file, tap the pencil icon to edit, and follow the notes at the top of the file. Commit the change and the game updates within a few minutes. Open it twice to pick up the new version, because it keeps an offline copy.
 
+## Backing up your own lists
+
+In **Your lists**, tap **Export** for:
+- a **backup link**: open it on any phone to add all your lists there
+- a **backup file**: bring it back with **Import file**
+- **code for decks.js**: paste it just before the last line of decks.js to build your lists into the game for everyone
+
 ## Sharing your own lists
 
 In **Your lists**, tap **Share** on a list. Send the link to friends: when they open it, the list is added to their phone. Lists and played words are saved on each phone separately.

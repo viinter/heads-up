@@ -88,6 +88,30 @@ async function pack(obj) {
   }
   return 'p' + b64u(bytes);
 }
+const normList = o => ({ name: String(o.n || o.name || 'Shared list').slice(0, 60), folder: String(o.f || o.folder || '').slice(0, 40), icon: firstChar(o.i || o.icon), words: cleanWords(Array.isArray(o.w) ? o.w : Array.isArray(o.words) ? o.words : []) });
+async function unpackRaw(code) {
+  let bytes = unb64u(code.slice(1));
+  if (code[0] === 'z') {
+    const st = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    bytes = new Uint8Array(await new Response(st).arrayBuffer());
+  } else if (code[0] !== 'p') throw new Error('bad');
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+/* turn any backup (link, file or old single-list link) into an array of lists */
+function toLists(o) {
+  const arr = Array.isArray(o) ? o : Array.isArray(o && o.L) ? o.L : Array.isArray(o && o.lists) ? o.lists : (o && (o.w || o.words)) ? [o] : [];
+  return arr.slice(0, 200).map(normList).filter(l => l.words.length);
+}
+function exportCode() {
+  const used = new Set(Object.keys(DECK)), q = t => JSON.stringify(String(t).replace(/"/g, "'"));
+  const lines = S.lists.map(l => {
+    let base = 'my-' + (l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'list'), id = base, n = 2;
+    while (used.has(id)) id = base + '-' + n++;
+    used.add(id);
+    return `    { id: ${q(id)}, icon: ${q(l.icon || '📝')}, name: ${q(l.name)}, note: ${q(l.folder || 'My list')},\n      words: ${q(l.words.map(w => w.replace(/\|/g, '/')).join('|'))} },`;
+  });
+  return `  { group: "My decks", icon: "⭐", decks: [\n${lines.join('\n')}\n  ]},`;
+}
 async function unpack(code) {
   let bytes = unb64u(code.slice(1));
   if (code[0] === 'z') {
@@ -167,7 +191,7 @@ const V = {
       const id = 'L:' + l.id;
       return `<div class="deckrow">${deckBtn(id, l.icon || '📝', l.name, plural(l.words.length, 'word'))}<button class="mini" data-act="edit" data-id="${esc(l.id)}">Edit</button><button class="mini" data-act="share" data-id="${esc(l.id)}">Share</button></div>`;
     }).join('')}</div>`).join('') : `<div class="empty">No lists yet. Make one with your own words: in-jokes, people you know, anything.</div>`;
-    return bar('Your lists', mixBtn()) + `<main class="wrap"><div class="btns" style="margin:0 0 16px"><button class="btn main" data-act="edit">+ New list</button></div>${body}
+    return bar('Your lists', mixBtn()) + `<main class="wrap"><div class="btns" style="margin:0 0 16px"><button class="btn main" data-act="edit">+ New list</button>${S.lists.length ? '<button class="btn" data-act="export">Export</button>' : ''}<label class="btn" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Import file<input type="file" id="f-import" accept=".json,.txt,application/json,text/plain" hidden></label></div>${body}
       <p class="hint" style="margin-top:18px">To add a list a friend shared, just open their link.</p></main>${dock()}`;
   },
   edit() {
@@ -189,8 +213,23 @@ const V = {
       <div class="btns">${navigator.share ? '<button class="btn main" data-act="sharenative">Share…</button>' : ''}<button class="btn ${navigator.share ? '' : 'main'}" data-act="copylink">Copy link</button><button class="btn" data-act="copywords">Copy words as text</button></div>
       <p class="hint" style="margin-top:14px">Very long lists make very long links. If a link won't send, use "Copy words as text" and your friend can paste them into a new list.</p></main>`;
   },
+  export() {
+    return bar('Export your lists') + `<main class="wrap"><p class="hint">${plural(S.lists.length, 'list')}, ${plural(S.lists.reduce((n, l) => n + l.words.length, 0), 'word')} in all.</p>
+      <h2>Backup link</h2><p class="hint">Opening this link on any phone adds all your lists there. Save it somewhere safe, like a note or an email to yourself.</p>
+      <textarea id="x-link" readonly style="min-height:90px;font-size:14px">Making link…</textarea>
+      <div class="btns" style="margin-top:10px"><button class="btn main" data-act="xcopylink">Copy link</button>${navigator.share ? '<button class="btn" data-act="xsharelink">Share…</button>' : ''}</div>
+      <h2>Backup file</h2><p class="hint">Saves a file you can keep. Bring it back with Import file on the Your lists screen.</p>
+      <div class="btns" style="margin-top:0"><button class="btn" data-act="xfile">Download backup file</button></div>
+      <h2>Build them into the game</h2><p class="hint">Code for decks.js. On GitHub, paste it on a new line just before the very last line of decks.js (the one that says <code>];</code>). Your lists then appear for everyone, in a group called My decks.</p>
+      <textarea id="x-code" readonly style="min-height:160px;font-size:13px;font-family:ui-monospace,monospace">${esc(exportCode())}</textarea>
+      <div class="btns" style="margin-top:10px"><button class="btn" data-act="xcopycode">Copy code</button></div></main>`;
+  },
   import() {
     if (!pending) return V.home();
+    if (pending.multi) return bar('Add lists') + `<main class="wrap"><h2>${plural(pending.multi.length, 'list')} to add</h2>
+      <ul class="words">${pending.multi.map(l => `<li>${esc(l.icon || '📝')} ${esc(l.name)}<span>${l.words.length}</span></li>`).join('')}</ul>
+      <p class="hint" style="margin-top:12px">Lists you already have with the same name and words are skipped.</p>
+      <div class="btns"><button class="btn main" data-act="addimport">Add all</button><button class="btn" data-act="home">No thanks</button></div></main>`;
     return bar('Shared list') + `<main class="wrap"><h2>${esc(pending.icon || '📝')} ${esc(pending.name)}</h2><p class="hint">${plural(pending.words.length, 'word')}${pending.folder ? ' · folder: ' + esc(pending.folder) : ''}</p>
       <ul class="words">${pending.words.slice(0, 12).map(w => `<li>${esc(w)}</li>`).join('')}${pending.words.length > 12 ? `<li>+ ${pending.words.length - 12} more</li>` : ''}</ul>
       <div class="btns"><button class="btn main" data-act="addimport">Add to my lists</button><button class="btn" data-act="home">No thanks</button></div></main>`;
@@ -251,6 +290,14 @@ function render() {
   app.innerHTML = (V[view] || V.home)();
   if (view === 'edit') { const c = () => { const n = parseWords($('#f-words').value).length; $('#f-count').textContent = plural(n, 'word'); }; $('#f-words').addEventListener('input', c); c(); }
   if (view === 'share') makeLink();
+  if (view === 'export') (async () => { let link = ''; try { link = baseUrl() + '#lists=' + await pack({ L: S.lists.map(l => ({ n: l.name, f: l.folder || '', i: l.icon || '', w: l.words })) }); } catch (e) {} const t = $('#x-link'); if (t) t.value = link || 'Could not make a link. Use the backup file instead.'; })();
+  if (view === 'lists') { const f = $('#f-import'); if (f) f.addEventListener('change', async () => {
+    const file = f.files && f.files[0]; if (!file) return;
+    let multi = [];
+    try { multi = toLists(JSON.parse(await file.text())); } catch (e) {}
+    if (!multi.length) return toast('That file doesn\u2019t have any lists in it');
+    pending = { multi }; go('import');
+  }); }
   if (view === 'tilt') startTiltCheck();
 }
 
@@ -306,6 +353,28 @@ app.addEventListener('click', async e => {
   if (a === 'sharenative') {
     const l = listById(param); if (!l || !shareLink) return;
     try { await navigator.share({ title: 'Heads Up list: ' + l.name, text: `Play my "${l.name}" list in Heads Up:`, url: shareLink }); } catch (e) {}
+    return;
+  }
+  if (a === 'addimport' && pending && pending.multi) {
+    const have = new Set(S.lists.map(l => l.name + '|' + l.words.join('|')));
+    let n = 0;
+    for (const p of pending.multi) {
+      if (have.has(p.name + '|' + p.words.join('|'))) continue;
+      S.lists.push({ id: newId(), name: p.name, folder: p.folder, icon: p.icon || '📝', words: p.words }); n++;
+    }
+    pending = null; save(); toast(n ? plural(n, 'list') + ' added' : 'You already have all of these'); return go('lists');
+  }
+  if (a === 'export') return go('export');
+  if (a === 'xcopylink') { const t = $('#x-link'); if (t && t.value.startsWith('http')) copy(t.value); return; }
+  if (a === 'xsharelink') { const t = $('#x-link'); if (t && t.value.startsWith('http')) { try { await navigator.share({ title: 'My Heads Up lists', url: t.value }); } catch (e) {} } return; }
+  if (a === 'xcopycode') return copy(exportCode());
+  if (a === 'xfile') {
+    const data = JSON.stringify({ app: 'heads-up', lists: S.lists.map(l => ({ name: l.name, folder: l.folder || '', icon: l.icon || '', words: l.words })) }, null, 1);
+    try {
+      const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+      const el = document.createElement('a'); el.href = url; el.download = 'heads-up-lists.json'; document.body.appendChild(el); el.click(); el.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Backup file saved');
+    } catch (e) { toast('Could not save a file here. Use the backup link instead.'); }
     return;
   }
   if (a === 'addimport') {
@@ -495,8 +564,9 @@ function mark(ok) {
   const u = S.used[cur.src] = S.used[cur.src] || []; if (!u.includes(cur.w)) u.push(cur.w);
   R.lock = true; pE.classList.add(ok ? 'ok' : 'no'); pW.textContent = ok ? 'Correct!' : 'Pass';
   ok ? (tone(990, .12), buzz(60)) : (tone(220, .18, 'sawtooth'), buzz([30, 40, 30]));
+  if (R.artic) { R.lock = false; next(); setTimeout(() => pE.classList.remove('ok', 'no'), 200); return; }
   const r = R;
-  setTimeout(() => { pE.classList.remove('ok', 'no'); r.lock = false; if (R === r && r.phase === 'play') next(); }, 400);
+  setTimeout(() => { pE.classList.remove('ok', 'no'); r.lock = false; if (R === r && r.phase === 'play') next(); }, 550);
 }
 function finish() {
   if (!R) return;
@@ -522,6 +592,12 @@ addEventListener('keydown', e => {
 /* ---------- start up ---------- */
 async function boot() {
   const h = location.hash;
+  if (h.startsWith('#lists=')) {
+    let multi = [];
+    try { multi = toLists(await unpackRaw(h.slice(7))); } catch (e) { toast('That backup link looks broken'); }
+    try { history.replaceState({ v: 'home' }, '', baseUrl()); } catch (e) {}
+    if (multi.length) { pending = { multi }; return go('import', null, true); }
+  }
   if (h.startsWith('#list=')) {
     try { pending = await unpack(h.slice(6)); } catch (e) { pending = null; toast('That list link looks broken'); }
     try { history.replaceState({ v: 'home' }, '', baseUrl()); } catch (e) {}
