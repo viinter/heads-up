@@ -267,10 +267,10 @@ const V = {
   results() {
     const r = lastRound; if (!r) return V.home();
     const pts = r.log.filter(x => x.ok).length, t = S.teams;
-    return `<header class="big"><div class="n">${pts}</div><p>${r.team != null ? esc(t.names[r.team]) + ' · ' : ''}correct · ${r.log.length - pts} passed</p></header>
+    return `<header class="big"><div class="n">${pts}</div><p>${r.team != null ? esc(t.names[r.team]) + ' · ' : ''}correct · ${r.log.filter(x => !x.ok && !x.missed).length} passed</p></header>
       <main class="wrap" style="padding-bottom:40px">${t.n > 1 ? `<div class="board">${Array.from({ length: t.n }, (_, i) => `<div class="${i === t.turn ? 'now' : ''}">${esc(t.names[i])}<b>${t.scores[i]}</b></div>`).join('')}</div>` : ''}
       ${r.reshuffled ? '<p class="note">You\u2019d played nearly every word in these decks, so they\u2019ve been reshuffled and words may repeat.</p>' : ''}
-      <h2>This round</h2><ul class="words">${r.log.length ? r.log.map(x => `<li class="${x.ok ? 'y' : 'n'}">${esc(x.w)}<span>${x.ok ? '✓' : '✗'}</span></li>`).join('') : '<li>No words played</li>'}</ul>
+      <h2>This round</h2><ul class="words">${r.log.length ? r.log.map(x => `<li class="${x.ok ? 'y' : x.missed ? 'm' : 'n'}">${esc(x.w)}<span>${x.ok ? '✓' : x.missed ? 'Time up' : '✗'}</span></li>`).join('') : '<li>No words played</li>'}</ul>
       <div class="btns"><button class="btn" data-act="home">Menu</button>${t.n > 1 ? '<button class="btn" data-act="endgame">End game</button>' : ''}<button class="btn main" data-act="again">${t.n > 1 ? esc(t.names[t.turn]) + '\u2019s turn' : 'Play again'}</button></div></main>`;
   },
   winner() {
@@ -571,6 +571,11 @@ function finish() {
   if (!R) return;
   if (R.phase === 'ready' || R.phase === 'count') return cancelRound();
   clearInterval(tick); clearInterval(R.cd);
+  /* the word on screen when time ran out (or End was pressed) still goes on the results */
+  if (R.phase === 'play' && R.cur && !R.lock) {
+    R.log.push({ w: R.cur.w, ok: false, missed: true });
+    const u = S.used[R.cur.src] = S.used[R.cur.src] || []; if (!u.includes(R.cur.w)) u.push(R.cur.w);
+  }
   R.phase = 'done'; tone(300, .5, 'sawtooth'); buzz(300);
   const pts = R.log.filter(x => x.ok).length;
   if (R.team != null) { S.teams.scores[R.team] += pts; S.teams.turn = (R.team + 1) % S.teams.n; }
