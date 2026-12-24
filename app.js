@@ -2,6 +2,9 @@
 {
 const $ = s => document.querySelector(s);
 const app = $('#app');
+/* 'quote ~ film' shows the film as a small hint; keyOf ignores the hint when comparing words */
+const keyOf = w => String(w).split(' ~ ')[0].toLowerCase();
+const face = w => { const [a, ...h] = String(w).split(' ~ '); return esc(a) + (h.length ? `<small class="hintline">${esc(h.join(' ~ '))}</small>` : ''); };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const KEY = 'noggin.v1';
@@ -25,14 +28,14 @@ function parts(id, seen = new Set()) {
 }
 Object.values(DECK).forEach(d => {
   const out = [], k = new Set();
-  parts(d.id).forEach(p => DECK[p].words.forEach(w => { const l = w.toLowerCase(); if (!k.has(l)) { k.add(l); out.push(w); } }));
+  parts(d.id).forEach(p => DECK[p].words.forEach(w => { const l = keyOf(w); if (!k.has(l)) { k.add(l); out.push(w); } }));
   d.all = out;
 });
 
 /* ---------- saved state ---------- */
 let S = {
   settings: { time: 60, sound: true, vibe: true, tilt: true, swap: false, sign: 0, sens: 'med', mode: 'heads', challenge: false },
-  sel: [], lists: [], used: {},
+  sel: [], lists: [], used: {}, removed: [],
   teams: { n: 1, names: ['Team 1', 'Team 2', 'Team 3', 'Team 4'], scores: [0, 0, 0, 0], turn: 0 }
 };
 try {
@@ -124,9 +127,10 @@ async function unpack(code) {
 const baseUrl = () => location.href.split('#')[0];
 
 /* ---------- views ---------- */
+let rm = null; /* Set of words ticked for removal, or null when not removing */
 let view = 'home', param = null, pending = null, delArm = false, depth = 0;
 function go(v, p = null, push = true) {
-  view = v; param = p;
+  view = v; param = p; rm = null;
   if (push) { try { history.pushState({ v, p }, ''); depth++; } catch (e) {} }
   render(); window.scrollTo(0, 0);
 }
@@ -141,7 +145,7 @@ const bar = (title, right = '') => `<header class="bar"><button class="icon" dat
 
 function poolInfo() {
   const seen = new Set(); let n = 0;
-  for (const id of S.sel) { const s = source(id); if (!s) continue; for (const w of s.words) { const k = w.toLowerCase(); if (!seen.has(k)) { seen.add(k); n++; } } }
+  for (const id of S.sel) { const s = source(id); if (!s) continue; for (const w of s.words) { const k = keyOf(w); if (!seen.has(k)) { seen.add(k); n++; } } }
   return n;
 }
 function dock() {
@@ -250,7 +254,12 @@ const V = {
       <h2>Sound and feel</h2>${sw('sound', 'Sounds')}${sw('vibe', 'Vibration', isIOS ? 'iPhones don\u2019t allow this in web apps' : '')}
       <h2>Played words</h2><p class="hint">Heads Up remembers words you've had so they don't repeat until a deck runs out.</p>
       <div class="btns" style="margin-top:0"><button class="btn warn" data-act="resetall" id="resetall">Forget all played words</button></div>
+      <h2>Removed words</h2><p class="hint">${S.removed.length ? plural(S.removed.length, 'word') + ' won\u2019t come up on this phone.' : 'None. You can remove words from the results screen after a round.'}</p>
+      ${S.removed.length ? '<div class="btns" style="margin-top:0"><button class="btn" data-act="removed">See removed words</button></div>' : ''}
       <p class="hint" style="margin-top:24px">This version: ${GROUPS.length} groups · ${Object.keys(DECK).length} decks</p></main>`;
+  },
+  removed() {
+    return bar('Removed words') + `<main class="wrap"><p class="hint">${S.removed.length ? 'Tap Put back to bring a word back into the game.' : 'No removed words.'}</p><ul class="words">${S.removed.map(w => `<li><div>${face(w)}</div><button class="link" data-act="putback" data-w="${esc(w)}">Put back</button></li>`).join('')}</ul></main>`;
   },
   tilt() {
     if (param === 'first') return bar('Quick tilt test') + `<main class="wrap"><p class="hint" style="margin-top:4px">First game on this phone. Phones report tilt differently, so this checks which way is down. It takes 10 seconds and only happens once.</p><p class="step" id="t-step">Hold the phone sideways on your forehead, screen facing out.</p><p class="hint" id="t-sub">Starting the motion sensor…</p><div class="meter"><span id="t-dot"></span></div>
@@ -270,8 +279,9 @@ const V = {
     return `<header class="big"><div class="n">${pts}</div><p>${r.team != null ? esc(t.names[r.team]) + ' · ' : ''}correct · ${r.log.filter(x => !x.ok && !x.missed).length} passed</p></header>
       <main class="wrap" style="padding-bottom:40px">${t.n > 1 ? `<div class="board">${Array.from({ length: t.n }, (_, i) => `<div class="${i === t.turn ? 'now' : ''}">${esc(t.names[i])}<b>${t.scores[i]}</b></div>`).join('')}</div>` : ''}
       ${r.reshuffled ? '<p class="note">You\u2019d played nearly every word in these decks, so they\u2019ve been reshuffled and words may repeat.</p>' : ''}
-      <h2>This round</h2><ul class="words">${r.log.length ? r.log.map(x => `<li class="${x.ok ? 'y' : x.missed ? 'm' : 'n'}">${esc(x.w)}<span>${x.ok ? '✓' : x.missed ? 'Time up' : '✗'}</span></li>`).join('') : '<li>No words played</li>'}</ul>
-      <div class="btns"><button class="btn" data-act="home">Menu</button>${t.n > 1 ? '<button class="btn" data-act="endgame">End game</button>' : ''}<button class="btn main" data-act="again">${t.n > 1 ? esc(t.names[t.turn]) + '\u2019s turn' : 'Play again'}</button></div></main>`;
+      <h2>${rm ? 'Remove words' : 'This round'}</h2>${rm ? `<p class="hint">Tap the words you never want to see again, then confirm.</p><div class="words">${[...new Set(r.log.map(x => x.w))].map(w => `<button class="rmw" data-act="rmpick" data-w="${esc(w)}" aria-pressed="${rm.has(w)}"><div>${face(w)}</div><span>${rm.has(w) ? 'Remove' : ''}</span></button>`).join('')}</div>
+      <div class="btns"><button class="btn" data-act="rmcancel">Cancel</button><button class="btn warn" data-act="rmgo" ${rm.size ? '' : 'disabled'}>${rm.size ? 'Remove ' + plural(rm.size, 'word') : 'No words picked'}</button></div></main>` : `<ul class="words">${r.log.length ? r.log.map(x => `<li class="${x.ok ? 'y' : x.missed ? 'm' : 'n'}"><div>${face(x.w)}</div><span>${x.ok ? '✓' : x.missed ? 'Time up' : '✗'}</span></li>`).join('') : '<li>No words played</li>'}</ul>
+      <div class="btns"><button class="btn" data-act="home">Menu</button>${t.n > 1 ? '<button class="btn" data-act="endgame">End game</button>' : ''}<button class="btn main" data-act="again">${t.n > 1 ? esc(t.names[t.turn]) + '\u2019s turn' : 'Play again'}</button></div>${r.log.some(x => !S.removed.includes(x.w)) ? '<p style="margin-top:28px;text-align:center"><button class="link" style="min-height:44px" data-act="rmstart">Remove words\u2026</button></p>' : ''}</main>`}`;
   },
   winner() {
     const t = S.teams, order = Array.from({ length: t.n }, (_, i) => i).sort((a, b) => t.scores[b] - t.scores[a]);
@@ -390,6 +400,15 @@ app.addEventListener('click', async e => {
   if (a === 'sw') { const k = b.dataset.k; S.settings[k] = !S.settings[k]; save(); return render(); }
   if (a === 'tiltcheck') return go('tilt');
   if (a === 'tiltrestart') return startTiltCheck();
+  if (a === 'removed') return go('removed');
+  if (a === 'putback') { S.removed = S.removed.filter(w => w !== b.dataset.w); save(); toast('Word put back'); return render(); }
+  if (a === 'rmstart') { rm = new Set(); return render(); }
+  if (a === 'rmcancel') { rm = null; return render(); }
+  if (a === 'rmpick' && rm) { const w = b.dataset.w; rm.has(w) ? rm.delete(w) : rm.add(w); return render(); }
+  if (a === 'rmgo' && rm && rm.size) {
+    const n = rm.size; S.removed = [...new Set([...S.removed, ...rm])]; rm = null; save();
+    toast(plural(n, 'word') + ' removed. Undo in Settings'); return render();
+  }
   if (a === 'resetall') {
     if (!delArm) { delArm = true; b.textContent = 'Tap again to forget'; return; }
     S.used = {}; save(); toast('All decks are fresh again'); delArm = false; return render();
@@ -478,12 +497,12 @@ async function startTiltCheck() {
 /* ---------- a round ---------- */
 let R = null, lastRound = null, tick = null;
 function buildPool(ids) {
-  const seen = new Set(), all = [], srcs = new Set();
+  const seen = new Set(S.removed.map(keyOf)), all = [], srcs = new Set();
   for (const id of ids) {
     const real = id.startsWith('L:') ? [id] : parts(id);
     for (const p of real) {
       const s = p.startsWith('L:') ? source(p) : DECK[p]; if (!s) continue; srcs.add(p);
-      for (const w of s.words) { const k = w.toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push({ w, src: p }); } }
+      for (const w of s.words) { const k = keyOf(w); if (!seen.has(k)) { seen.add(k); all.push({ w, src: p }); } }
     }
   }
   let fresh = all.filter(x => !(S.used[x.src] || []).includes(x.w)), reshuffled = false;
@@ -495,7 +514,7 @@ const pE = $('#play'), pW = $('#pword'), pC = $('#pcount'), pT = $('#ptime'), pI
 async function startRound(ids) {
   ids = (ids || []).filter(source);
   const pool = buildPool(ids);
-  if (pool.all.length < 3) return toast(S.mix ? 'Tick at least one deck first' : 'Pick a deck first');
+  if (pool.all.length < 3) return toast(ids.length ? 'Too few words left. Put some back in Settings, Removed words' : S.mix ? 'Tick at least one deck first' : 'Pick a deck first');
   tone(440, .04);
   const artic = isArtic();
   const motionP = S.settings.tilt && !artic ? askMotion() : Promise.resolve(false);
@@ -555,13 +574,22 @@ function begin() {
 }
 function next() {
   if (R.i >= R.items.length) { R.items = shuffle(R.all); R.i = 0; }
-  R.cur = R.items[R.i++]; pW.textContent = R.cur.w;
+  R.cur = R.items[R.i++]; pW.innerHTML = face(R.cur.w); fitWord();
 }
+/* long words and quotes shrink until they fit the screen */
+function fitWord() {
+  pW.style.fontSize = '';
+  const box = pW.parentElement, cs = getComputedStyle(box);
+  const room = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (R && R.artic ? 0 : 44);
+  let f = parseFloat(getComputedStyle(pW).fontSize);
+  while (f > 20 && pW.offsetHeight > room) { f -= 3; pW.style.fontSize = f + 'px'; }
+}
+addEventListener('resize', () => { if (R && R.phase === 'play') fitWord(); });
 function mark(ok) {
   if (!R || R.phase !== 'play' || R.lock) return;
   const cur = R.cur; R.log.push({ w: cur.w, ok });
   const u = S.used[cur.src] = S.used[cur.src] || []; if (!u.includes(cur.w)) u.push(cur.w);
-  R.lock = true; pE.classList.add(ok ? 'ok' : 'no'); pW.textContent = ok ? 'Correct!' : 'Pass';
+  R.lock = true; pE.classList.add(ok ? 'ok' : 'no'); pW.style.fontSize = ''; pW.textContent = ok ? 'Correct!' : 'Pass';
   ok ? (tone(990, .12), buzz(60)) : (tone(220, .18, 'sawtooth'), buzz([30, 40, 30]));
   if (R.artic) { R.lock = false; next(); setTimeout(() => pE.classList.remove('ok', 'no'), 200); return; }
   const r = R;
